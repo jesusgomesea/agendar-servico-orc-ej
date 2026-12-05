@@ -10,7 +10,7 @@
 // O painel lê essa linha, refaz a conta com o catálogo e avisa se o total escrito
 // não bate. As linhas legíveis (Cliente, Local…) servem só para os dados pessoais.
 
-import { prazoPorFotos, type Catalogo, type CategoriaId, type OpcaoDeslocamento, type PrecoFoto } from "./catalogo";
+import { prazoPorFotos, type Catalogo, type CategoriaId, type OpcaoDeslocamento, type Personalizado, type PrecoFoto } from "./catalogo";
 import { dataBR, dataBRparaIso, dataIsoValida, duracaoTexto, lerMoeda, moeda, somarDias } from "./formato";
 
 export type ModoAuxiliarId = "com" | "sem";
@@ -98,9 +98,24 @@ export function precoFoto(qtd: number, tabela: PrecoFoto | undefined): number {
   return qtd >= tabela.volumeMin ? tabela.precoVolume : tabela.preco;
 }
 
-/** Valor do tempo de cobertura do Personalizado (proporcional ao valor da hora). */
-export function valorCobertura(minutos: number, valorHora: number): number {
-  return Math.round((minutos * valorHora * 100) / 60) / 100;
+/**
+ * Horas de cobertura aceitas no Personalizado para a quantidade de fotos:
+ * abaixo do limite, só a 1h gratuita; no limite, pode acrescentar horas;
+ * acima dele, precisa de pelo menos `horasMinAcima`.
+ */
+export function horasPersonalizado(fotos: number, regra: Personalizado): { min: number; max: number } {
+  if (fotos < regra.limiteFotos) return { min: regra.horasGratis, max: regra.horasGratis };
+  if (fotos === regra.limiteFotos) return { min: regra.horasGratis, max: regra.horasMax };
+  return { min: Math.max(regra.horasGratis, regra.horasMinAcima), max: regra.horasMax };
+}
+
+/**
+ * Valor do tempo de cobertura do Personalizado: as horas gratuitas não entram;
+ * o resto é proporcional ao valor da hora (orçamentos da v5 usavam minutos quebrados).
+ */
+export function valorCobertura(minutos: number, regra: Personalizado): number {
+  const cobrados = Math.max(0, minutos - regra.horasGratis * 60);
+  return Math.round((cobrados * regra.valorHora * 100) / 60) / 100;
 }
 
 /** O pacote escolhido é o Personalizado? */
@@ -153,13 +168,30 @@ export function calcular(selecaoBruta: Selecao, cat: Catalogo): Calculo {
       pendencias.push("Escolha um pacote.");
     } else if (pacote.personalizado && categoria.personalizado) {
       const regra = categoria.personalizado;
-      if (sel.minutosPersonalizado < regra.minutosMin) {
-        pendencias.push(`Personalizado: mínimo de ${duracaoTexto(regra.minutosMin)} de cobertura.`);
-      }
+      const faixa = horasPersonalizado(sel.fotosPersonalizado, regra);
       if (sel.fotosPersonalizado < regra.fotosMin) pendencias.push(`Personalizado: mínimo de ${regra.fotosMin} fotos.`);
+      if (sel.minutosPersonalizado < faixa.min * 60) {
+        pendencias.push(
+          sel.fotosPersonalizado > regra.limiteFotos
+            ? `Personalizado: acima de ${regra.limiteFotos} fotos, mínimo de ${duracaoTexto(faixa.min * 60)} de cobertura.`
+            : `Personalizado: mínimo de ${duracaoTexto(faixa.min * 60)} de cobertura.`,
+        );
+      } else if (sel.minutosPersonalizado > faixa.max * 60) {
+        pendencias.push(
+          faixa.max === regra.horasGratis
+            ? `Personalizado: horas a mais só a partir de ${regra.limiteFotos} fotos.`
+            : `Personalizado: máximo de ${duracaoTexto(faixa.max * 60)} de cobertura.`,
+        );
+      }
       // Tempo vai numa linha só (quantidade 1): "× 1,5 h" confundiria mais que ajudaria.
+      // A linha aparece mesmo só com a hora gratuita, para o cliente ver que ela está incluída.
       if (sel.minutosPersonalizado > 0) {
-        add(`Personalizado: cobertura de ${duracaoTexto(sel.minutosPersonalizado)}`, 1, valorCobertura(sel.minutosPersonalizado, regra.valorHora));
+        const gratis = regra.horasGratis === 1 ? "1ª hora grátis" : `${duracaoTexto(regra.horasGratis * 60)} grátis`;
+        const descricao =
+          sel.minutosPersonalizado > regra.horasGratis * 60
+            ? `Personalizado: cobertura de ${duracaoTexto(sel.minutosPersonalizado)} (${gratis})`
+            : `Personalizado: cobertura de ${duracaoTexto(sel.minutosPersonalizado)} (incluída)`;
+        add(descricao, 1, valorCobertura(sel.minutosPersonalizado, regra));
       }
       add("Personalizado: fotos editadas", sel.fotosPersonalizado, precoFoto(sel.fotosPersonalizado, regra.foto));
     } else {

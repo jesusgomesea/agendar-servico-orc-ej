@@ -13,7 +13,7 @@ import type { Catalogo } from "./catalogo";
 import { calcular, decodificarReferencia, nomeServico, prazoEntrega, type Linha, type Selecao } from "./orcamento";
 
 /** Versão do formato das respostas de /api/recalcular e /api/catalogo. */
-export const VERSAO_API = 1;
+export const VERSAO_API = 2;
 
 export interface Recalculo {
   versaoApi: number;

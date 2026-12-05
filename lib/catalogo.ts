@@ -43,16 +43,22 @@ export interface Categoria {
 }
 
 /**
- * Regras do Personalizado. Calibradas (v5) para sair perto dos pacotes fechados
- * com o mesmo conteúdo — o Personalizado ganha quando o cliente quer menos
- * tempo ou menos fotos que um pacote.
+ * Regras do Personalizado (v6): o cliente escolhe as fotos; o tempo vem delas.
+ * Até `limiteFotos` a cobertura é de 1h, fixa. A partir de `limiteFotos` o
+ * cliente pode acrescentar horas e, acima dele, precisa de pelo menos
+ * `horasMinAcima`. A primeira hora (`horasGratis`) nunca é cobrada; as demais
+ * saem a `valorHora`.
  */
 export interface Personalizado {
+  /** Valor de cada hora além das gratuitas. */
   valorHora: number;
-  /** Tempo cobrado em blocos deste tamanho (o contador anda de bloco em bloco). */
-  blocoMinutos: number;
-  minutosMin: number;
-  minutosMax: number;
+  /** Horas de cobertura que não são cobradas (e a cobertura padrão até o limite de fotos). */
+  horasGratis: number;
+  /** Quantidade de fotos a partir da qual o cliente pode acrescentar horas. */
+  limiteFotos: number;
+  /** Mínimo de horas quando as fotos passam de `limiteFotos`. */
+  horasMinAcima: number;
+  horasMax: number;
   fotosMin: number;
   foto: PrecoFoto;
 }
@@ -143,6 +149,11 @@ const MARCA = { nome: "Eluan Jesus", complemento: "Fotografia" };
 const INSTAGRAM = "@eluan.jesus";
 
 export const CATALOGO: Catalogo = {
+  // v6 (04/12/2026): pacotes com quantidade fixa de fotos (ensaio 10/15/40/60;
+  // evento Essencial 50, Padrão 75, Completo 120 por R$350). Personalizado pelas
+  // fotos: 1ª hora grátis, horas só a partir de 40 (ensaio) / 60 (evento), foto
+  // R$3,50 (todas a R$2,50 de 41) no ensaio e R$4,50 (todas a R$3 de 61) no evento.
+  // Categorias renomeadas: "Ensaio fotográfico interno ou externo" e "Eventos".
   // v5 (08/11/2026): Personalizado mais em conta — tempo em blocos (ensaio de
   // 15 min, mínimo 15 min; evento de 30 min, mínimo 1h) e foto a R$6, todas a
   // R$4,50 a partir de 30 (ensaio) ou 60 (evento). Foto extra dos pacotes segue R$12/R$10.
@@ -151,7 +162,7 @@ export const CATALOGO: Catalogo = {
   // R$45, foto extra R$12 (R$10 a partir de 15 no ensaio e 50 no evento), auxiliar
   // R$90/R$120, sem lançamento, sem fotos brutas, sem retoque e sem "Edição de fotos".
   // v3: eventos novos, Sessão Rápida, sinal 40%, deslocamento em faixas.
-  versao: 5,
+  versao: 6,
   marca: MARCA,
   contato: {
     nome: `${MARCA.nome} ${MARCA.complemento}`,
@@ -163,34 +174,36 @@ export const CATALOGO: Catalogo = {
   categorias: [
     {
       id: "ensaio",
-      nome: "Ensaio ao ar livre",
+      nome: "Ensaio fotográfico interno ou externo",
       descricao: "Individual, casal, família, gestante ou formatura infantil",
       temSessao: true,
       horaExtra: 35,
       foto: { preco: 12, precoVolume: 10, volumeMin: 15 },
       personalizado: {
         valorHora: 30,
-        blocoMinutos: 15,
-        minutosMin: 15,
-        minutosMax: 480,
+        horasGratis: 1,
+        limiteFotos: 40,
+        horasMinAcima: 2,
+        horasMax: 8,
         fotosMin: 5,
-        foto: { preco: 6, precoVolume: 4.5, volumeMin: 30 },
+        foto: { preco: 3.5, precoVolume: 2.5, volumeMin: 41 },
       },
     },
     {
       id: "evento",
-      nome: "Evento pequeno",
+      nome: "Eventos",
       descricao: "Aniversários, chás de bebê, eventos casuais e formaturas pequenas",
       temSessao: true,
       horaExtra: 45,
       foto: { preco: 12, precoVolume: 10, volumeMin: 50 },
       personalizado: {
         valorHora: 45,
-        blocoMinutos: 30,
-        minutosMin: 60,
-        minutosMax: 720,
+        horasGratis: 1,
+        limiteFotos: 60,
+        horasMinAcima: 2,
+        horasMax: 12,
         fotosMin: 20,
-        foto: { preco: 6, precoVolume: 4.5, volumeMin: 60 },
+        foto: { preco: 4.5, precoVolume: 3, volumeMin: 61 },
       },
     },
     {
@@ -212,21 +225,21 @@ export const CATALOGO: Catalogo = {
       id: "en-rapida",
       categoria: "ensaio",
       nome: "Sessão Rápida",
-      duracao: "15 min · 1 local fixo definido pelo fotógrafo",
-      entrega: "5 fotos",
+      duracao: "até 15 min · 1 local fixo à sua escolha",
+      entrega: "10 fotos",
       preco: 75,
       prazo: "em até 6h",
       // Agenda coletiva (vários clientes no mesmo local e dia). false esconde o pacote.
       ativo: true,
       aviso: `Disponível apenas em datas especiais divulgadas no Instagram ${INSTAGRAM}.`,
     },
-    { id: "en-mini", categoria: "ensaio", nome: "Mini", duracao: "30 min · 1 local", entrega: "15–20 fotos", preco: 100, prazo: "em até 8h" },
+    { id: "en-mini", categoria: "ensaio", nome: "Mini", duracao: "até 30 min · 1 local à sua escolha", entrega: "15 fotos", preco: 100, prazo: "em até 8h" },
     {
       id: "en-padrao",
       categoria: "ensaio",
       nome: "Padrão",
-      duracao: "1h · até 2 looks",
-      entrega: "30–40 fotos",
+      duracao: "até 1h · 1 local · 2 roupas à sua escolha",
+      entrega: "40 fotos",
       preco: 200,
       prazo: "em até 24h",
       destaque: true,
@@ -235,8 +248,8 @@ export const CATALOGO: Catalogo = {
       id: "en-completo",
       categoria: "ensaio",
       nome: "Completo",
-      duracao: "1h30–2h · vários locais",
-      entrega: "50–70 fotos",
+      duracao: "até 2h · locais e roupas à sua escolha",
+      entrega: "60 fotos",
       preco: 330,
       prazo: "2–3 dias úteis",
     },
@@ -244,20 +257,20 @@ export const CATALOGO: Catalogo = {
       id: "en-personalizado",
       categoria: "ensaio",
       nome: "Personalizado",
-      duracao: "Você escolhe o tempo de cobertura",
+      duracao: "1h de cobertura; mais horas a partir de 40 fotos",
       entrega: "Você escolhe quantas fotos",
       preco: 0,
       prazo: "",
       personalizado: true,
     },
 
-    { id: "ev-essencial", categoria: "evento", nome: "Essencial", duracao: "até 1h30 de cobertura", entrega: "30 fotos", preco: 150, prazo: "1–2 dias" },
+    { id: "ev-essencial", categoria: "evento", nome: "Essencial", duracao: "até 1h30 de cobertura", entrega: "50 fotos", preco: 150, prazo: "1–2 dias" },
     {
       id: "ev-padrao3",
       categoria: "evento",
       nome: "Padrão",
       duracao: "até 2h30 de cobertura",
-      entrega: "50–60 fotos",
+      entrega: "75 fotos",
       preco: 250,
       prazo: "2–4 dias",
       destaque: true,
@@ -267,15 +280,15 @@ export const CATALOGO: Catalogo = {
       categoria: "evento",
       nome: "Completo",
       duracao: "até 3h30 de cobertura",
-      entrega: "80–100 fotos",
-      preco: 360,
+      entrega: "120 fotos",
+      preco: 350,
       prazo: "3–5 dias úteis, com entregas parciais ao longo dos dias",
     },
     {
       id: "ev-personalizado",
       categoria: "evento",
       nome: "Personalizado",
-      duracao: "Você escolhe o tempo de cobertura",
+      duracao: "1h de cobertura; mais horas a partir de 60 fotos",
       entrega: "Você escolhe quantas fotos",
       preco: 0,
       prazo: "",

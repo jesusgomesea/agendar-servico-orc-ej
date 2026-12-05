@@ -12,16 +12,16 @@
 
 import { Camera, Check, PartyPopper, Users } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { CATALOGO, entregaValeNo, pacoteDisponivel, type Catalogo, type CategoriaId, type Pacote } from "@/lib/catalogo";
+import { CATALOGO, entregaValeNo, pacoteDisponivel, type Catalogo, type CategoriaId, type Pacote, type Personalizado } from "@/lib/catalogo";
 import { cn } from "@/lib/cn";
 import { duracaoTexto, hojeIso, moeda } from "@/lib/formato";
-import { calcular, precoFoto, prazoEntrega, selecaoVazia, type DadosCliente, type Selecao } from "@/lib/orcamento";
+import { calcular, horasPersonalizado, precoFoto, prazoEntrega, selecaoVazia, type DadosCliente, type Selecao } from "@/lib/orcamento";
 import { Campo, CampoTexto } from "@/components/ui/Campo";
 import { Contador } from "@/components/ui/Contador";
 import Resumo from "./Resumo";
 
-// v4 desde a tabela v5: o Personalizado passou de horas para minutos.
-const CHAVE_RASCUNHO = "ej-rascunho-v4";
+// v5 desde a tabela v6: o Personalizado passou a horas inteiras, que dependem das fotos.
+const CHAVE_RASCUNHO = "ej-rascunho-v5";
 
 const ICONES: Partial<Record<CategoriaId, ReactNode>> = {
   ensaio: <Camera className="size-5" />,
@@ -98,6 +98,17 @@ export default function Montador() {
   const modoAuxiliar = cat.auxiliar.modos.find((m) => m.id === selecao.modoAuxiliar) ?? cat.auxiliar.modos[0];
 
   const mudar = <K extends keyof Selecao>(campo: K, valor: Selecao[K]) => setSelecao((s) => ({ ...s, [campo]: valor }));
+
+  // No Personalizado as horas dependem das fotos: ao mudar a quantidade, o tempo
+  // é puxado para dentro da faixa aceita (ex.: passou de 40 fotos no ensaio → 2h).
+  const mudarFotosPersonalizado = (fotos: number) =>
+    setSelecao((s) => {
+      const regra = categoria.personalizado;
+      if (!regra) return { ...s, fotosPersonalizado: fotos };
+      const faixa = horasPersonalizado(fotos, regra);
+      const minutos = Math.min(faixa.max * 60, Math.max(faixa.min * 60, s.minutosPersonalizado));
+      return { ...s, fotosPersonalizado: fotos, minutosPersonalizado: minutos };
+    });
   const mudarCliente = <K extends keyof DadosCliente>(campo: K, valor: DadosCliente[K]) => setCliente((c) => ({ ...c, [campo]: valor }));
 
   const escolherCategoria = (id: CategoriaId) =>
@@ -110,18 +121,15 @@ export default function Montador() {
   const escolherPacote = (p: Pacote) =>
     setSelecao((s) => {
       const regra = cat.categorias.find((c) => c.id === p.categoria)?.personalizado;
-      // Personalizado começa no mínimo de horas e fotos, para o total já sair válido.
-      const comMinimos =
-        p.personalizado && regra
-          ? {
-              // Tempo vindo da outra aba (ensaio anda de 15 em 15, evento de 30 em 30) só fica se couber nos blocos.
-              minutosPersonalizado:
-                s.minutosPersonalizado % regra.blocoMinutos === 0 && s.minutosPersonalizado <= regra.minutosMax
-                  ? Math.max(regra.minutosMin, s.minutosPersonalizado)
-                  : regra.minutosMin,
-              fotosPersonalizado: Math.max(regra.fotosMin, s.fotosPersonalizado),
-            }
-          : {};
+      // Personalizado começa no mínimo de fotos e com as horas dentro da faixa
+      // dessas fotos, para o total já sair válido (vale também vindo da outra aba).
+      let comMinimos = {};
+      if (p.personalizado && regra) {
+        const fotos = Math.max(regra.fotosMin, s.fotosPersonalizado);
+        const faixa = horasPersonalizado(fotos, regra);
+        const horas = Math.min(faixa.max, Math.max(faixa.min, Math.round(s.minutosPersonalizado / 60)));
+        comMinimos = { fotosPersonalizado: fotos, minutosPersonalizado: horas * 60 };
+      }
       return ajustarAoServico({ ...s, pacoteId: p.id, ...comMinimos }, cat);
     });
 
@@ -162,7 +170,7 @@ export default function Montador() {
                     <p className="text-sm text-suave">{p.personalizado ? p.entrega : `${p.entrega} editadas`}</p>
                     <p className="mt-2 text-xs text-fraco">
                       {p.personalizado
-                        ? `${moeda(categoria.personalizado?.valorHora ?? 0)} por hora · ${moeda(categoria.personalizado?.foto.preco ?? 0)} por foto`
+                        ? `${moeda(categoria.personalizado?.foto.preco ?? 0)} por foto · 1ª hora grátis · ${moeda(categoria.personalizado?.valorHora ?? 0)} por hora a mais`
                         : `Entrega ${p.prazo}`}
                     </p>
                     {p.aviso && <p className="mt-2 text-xs text-suave">{p.aviso}</p>}
@@ -205,26 +213,11 @@ export default function Montador() {
             <Passo
               numero={passo++}
               titulo={personalizado ? "Monte o seu pacote" : "Ajuste do seu jeito"}
-              subtitulo={personalizado ? "Escolha o tempo de cobertura e quantas fotos editadas quer." : "Opcional. Deixe em zero o que não precisar."}
+              subtitulo={personalizado ? "Escolha quantas fotos editadas quer; o tempo de cobertura acompanha." : "Opcional. Deixe em zero o que não precisar."}
             >
               <div className="divide-y divide-borda rounded-xl border border-borda bg-superficie">
                 {personalizado && categoria.personalizado ? (
                   <>
-                    <Linha
-                      titulo="Tempo de cobertura"
-                      preco={`${moeda(categoria.personalizado.valorHora)} / hora`}
-                      descricao={`Blocos de ${categoria.personalizado.blocoMinutos} min · mínimo de ${duracaoTexto(categoria.personalizado.minutosMin)}`}
-                    >
-                      <Contador
-                        rotulo="tempo de cobertura"
-                        valor={selecao.minutosPersonalizado}
-                        aoMudar={(n) => mudar("minutosPersonalizado", n)}
-                        minimo={categoria.personalizado.minutosMin}
-                        maximo={categoria.personalizado.minutosMax}
-                        passo={categoria.personalizado.blocoMinutos}
-                        formatar={duracaoTexto}
-                      />
-                    </Linha>
                     <Linha
                       titulo="Fotos editadas"
                       preco={`${moeda(precoFoto(selecao.fotosPersonalizado, categoria.personalizado.foto))} / foto`}
@@ -233,11 +226,12 @@ export default function Montador() {
                       <Contador
                         rotulo="fotos editadas"
                         valor={selecao.fotosPersonalizado}
-                        aoMudar={(n) => mudar("fotosPersonalizado", n)}
+                        aoMudar={mudarFotosPersonalizado}
                         minimo={categoria.personalizado.fotosMin}
                         maximo={500}
                       />
                     </Linha>
+                    <LinhaHoras regra={categoria.personalizado} fotos={selecao.fotosPersonalizado} minutos={selecao.minutosPersonalizado} aoMudar={(n) => mudar("minutosPersonalizado", n)} />
                   </>
                 ) : (
                   <>
@@ -442,5 +436,39 @@ function Linha({ titulo, descricao, preco, children }: { titulo: string; descric
       </div>
       {children}
     </div>
+  );
+}
+
+/**
+ * Tempo de cobertura do Personalizado. Abaixo do limite de fotos é só a hora
+ * gratuita, sem contador; a partir dele o cliente escolhe as horas, dentro da
+ * faixa que `horasPersonalizado()` permite para as fotos escolhidas.
+ */
+function LinhaHoras({ regra, fotos, minutos, aoMudar }: { regra: Personalizado; fotos: number; minutos: number; aoMudar: (n: number) => void }) {
+  const faixa = horasPersonalizado(fotos, regra);
+  const preco = `1ª hora grátis · ${moeda(regra.valorHora)} por hora a mais`;
+  if (faixa.max === faixa.min && faixa.min === regra.horasGratis) {
+    return (
+      <Linha titulo="Tempo de cobertura" preco={preco} descricao={`mais horas a partir de ${regra.limiteFotos} fotos`}>
+        <span className="tabular font-semibold">{duracaoTexto(minutos)}</span>
+      </Linha>
+    );
+  }
+  return (
+    <Linha
+      titulo="Tempo de cobertura"
+      preco={preco}
+      descricao={fotos > regra.limiteFotos ? `acima de ${regra.limiteFotos} fotos, mínimo de ${duracaoTexto(faixa.min * 60)}` : undefined}
+    >
+      <Contador
+        rotulo="tempo de cobertura"
+        valor={minutos}
+        aoMudar={aoMudar}
+        minimo={faixa.min * 60}
+        maximo={faixa.max * 60}
+        passo={60}
+        formatar={duracaoTexto}
+      />
+    </Linha>
   );
 }

@@ -24,7 +24,7 @@ describe("recalcularReferencia", () => {
       codigo: "EJ-7K2M9",
       data: "2026-12-15",
       horario: "16:00",
-      servico: "Evento pequeno — Padrão",
+      servico: "Eventos — Padrão",
       total: 355,
       sinalPercentual: 40,
       sinal: 142,

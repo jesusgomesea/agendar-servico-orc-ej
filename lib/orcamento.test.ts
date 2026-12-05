@@ -9,6 +9,7 @@ import {
   codificarReferencia,
   decodificarReferencia,
   gerarMensagem,
+  horasPersonalizado,
   lerTextoColado,
   novoCodigo,
   prazoEntrega,
@@ -39,7 +40,7 @@ describe("pacotes fechados", () => {
     expect(total(ensaio({ pacoteId: "en-completo" }))).toBe(330);
     expect(total(evento({ pacoteId: "ev-essencial" }))).toBe(150);
     expect(total(evento({ pacoteId: "ev-padrao3" }))).toBe(250);
-    expect(total(evento({ pacoteId: "ev-completo" }))).toBe(360);
+    expect(total(evento({ pacoteId: "ev-completo" }))).toBe(350);
   });
 
   it("soma pacote, hora extra de evento (R$45), fotos extras, expressa e deslocamento", () => {
@@ -99,7 +100,7 @@ describe("prazo de entrega por pacote", () => {
 
   it("evento: Padrão expressa 24h +60, Completo expressa 1–3 dias +80", () => {
     expect(total(evento({ pacoteId: "ev-padrao3", entregaId: "ev24" }))).toBe(310);
-    expect(total(evento({ pacoteId: "ev-completo", entregaId: "ev13" }))).toBe(440);
+    expect(total(evento({ pacoteId: "ev-completo", entregaId: "ev13" }))).toBe(430);
     expect(total(evento({ pacoteId: "ev-essencial", entregaId: "ev24" }))).toBe(150);
   });
 
@@ -120,35 +121,42 @@ describe("Personalizado", () => {
     ensaio({ pacoteId: "en-personalizado", minutosPersonalizado: min, fotosPersonalizado: fotos, ...extra });
   const pv = (min: number, fotos: number) => evento({ pacoteId: "ev-personalizado", minutosPersonalizado: min, fotosPersonalizado: fotos });
 
-  it("ensaio: tempo a R$30/hora (blocos de 15 min) + fotos a R$6, todas a R$4,50 a partir de 30", () => {
-    expect(total(pe(15, 5))).toBe(7.5 + 30);
-    expect(total(pe(60, 10))).toBe(30 + 60);
-    expect(total(pe(60, 29))).toBe(30 + 29 * 6);
-    expect(total(pe(60, 30))).toBe(30 + 30 * 4.5);
+  it("ensaio: fotos a R$3,50, todas a R$2,50 a partir de 41; 1ª hora grátis, depois R$30/hora", () => {
+    expect(total(pe(60, 5))).toBe(5 * 3.5);
+    expect(total(pe(60, 40))).toBe(40 * 3.5);
+    expect(total(pe(120, 40))).toBe(30 + 40 * 3.5);
+    expect(total(pe(120, 41))).toBe(30 + 41 * 2.5);
+    expect(total(pe(240, 100))).toBe(90 + 100 * 2.5);
   });
 
-  it("evento: tempo a R$45/hora + fotos a R$6, todas a R$4,50 a partir de 60", () => {
-    expect(total(pv(60, 20))).toBe(45 + 120);
-    expect(total(pv(90, 59))).toBe(67.5 + 59 * 6);
-    expect(total(pv(210, 90))).toBe(157.5 + 90 * 4.5);
+  it("evento: fotos a R$4,50, todas a R$3 a partir de 61; 1ª hora grátis, depois R$45/hora", () => {
+    expect(total(pv(60, 20))).toBe(20 * 4.5);
+    expect(total(pv(60, 60))).toBe(60 * 4.5);
+    expect(total(pv(120, 61))).toBe(45 + 61 * 3);
+    expect(total(pv(240, 120))).toBe(135 + 120 * 3);
   });
 
-  it("sai perto dos pacotes de ensaio com o mesmo conteúdo", () => {
-    expect(total(pe(60, 35))).toBeLessThan(200); // Padrão: 1h, 30–40 fotos
-    expect(total(pe(105, 60))).toBeLessThan(330); // Completo: 1h45, 50–70 fotos
+  it("horas: só a 1h abaixo do limite; no limite pode acrescentar; acima, mínimo de 2h", () => {
+    const en = CATALOGO.categorias.find((c) => c.id === "ensaio")!.personalizado!;
+    expect(horasPersonalizado(39, en)).toEqual({ min: 1, max: 1 });
+    expect(horasPersonalizado(40, en)).toEqual({ min: 1, max: 8 });
+    expect(horasPersonalizado(41, en)).toEqual({ min: 2, max: 8 });
+    expect(calcular(pe(60, 41), CATALOGO).pendencias.join()).toMatch(/acima de 40 fotos, mínimo de 2h/);
+    expect(calcular(pv(60, 61), CATALOGO).pendencias.join()).toMatch(/acima de 60 fotos, mínimo de 2h/);
+    expect(calcular(pe(120, 39), CATALOGO).pendencias.join()).toMatch(/horas a mais só a partir de 40 fotos/);
+    expect(calcular(pe(120, 41), CATALOGO).pendencias).toEqual([]);
   });
 
-  it("mínimos: ensaio 15 min e 5 fotos; evento 1h e 20 fotos", () => {
-    expect(calcular(pe(15, 4), CATALOGO).pendencias.join()).toMatch(/mínimo de 5 fotos/);
-    expect(calcular(pe(0, 5), CATALOGO).pendencias.join()).toMatch(/mínimo de 15 min/);
-    expect(calcular(pv(30, 20), CATALOGO).pendencias.join()).toMatch(/mínimo de 1h de cobertura/);
+  it("mínimos: 5 fotos no ensaio, 20 no evento, e 1h de cobertura", () => {
+    expect(calcular(pe(60, 4), CATALOGO).pendencias.join()).toMatch(/mínimo de 5 fotos/);
+    expect(calcular(pe(0, 5), CATALOGO).pendencias.join()).toMatch(/mínimo de 1h de cobertura/);
     expect(calcular(pv(60, 19), CATALOGO).pendencias.join()).toMatch(/mínimo de 20 fotos/);
-    expect(calcular(pe(15, 5), CATALOGO).pendencias).toEqual([]);
+    expect(calcular(pe(60, 5), CATALOGO).pendencias).toEqual([]);
     expect(calcular(pv(60, 20), CATALOGO).pendencias).toEqual([]);
   });
 
   it("não tem hora extra nem foto extra; pacote fechado ignora tempo/fotos do Personalizado", () => {
-    expect(total(pe(15, 5, { horasExtras: 3, fotosExtras: 10 }))).toBe(37.5);
+    expect(total(pe(60, 5, { horasExtras: 3, fotosExtras: 10 }))).toBe(17.5);
     expect(total(ensaio({ pacoteId: "en-mini", minutosPersonalizado: 300, fotosPersonalizado: 50 }))).toBe(100);
   });
 
@@ -159,7 +167,8 @@ describe("Personalizado", () => {
   it("lê orçamentos da v4, que contavam horas inteiras (hp)", () => {
     const ref = decodificarReferencia("[ref EJ-7K2M9 v4 em=2026-11-08 c=evento p=ev-personalizado hp=2 fp=20]");
     expect(ref?.selecao.minutosPersonalizado).toBe(120);
-    expect(ref && total(ref.selecao)).toBe(90 + 120);
+    // Recalcula pela tabela atual: 1ª hora grátis + 1h a R$45 + 20 fotos a R$4,50.
+    expect(ref && total(ref.selecao)).toBe(45 + 90);
   });
 });
 
@@ -251,7 +260,7 @@ describe("mensagem do WhatsApp → painel", () => {
   const texto = msg(evento({ pacoteId: "ev-padrao3", horasExtras: 1, entregaId: "ev24" }));
 
   it("traz serviço, adicionais, deslocamento, entrega, total, sinal e restante", () => {
-    expect(texto).toContain("*Serviço:* Evento pequeno — Padrão");
+    expect(texto).toContain("*Serviço:* Eventos — Padrão");
     expect(texto).toContain("• Hora extra em campo — R$ 45,00");
     expect(texto).toContain("*Deslocamento:* Até 10 km de Teresina — sem custo");
     expect(texto).toContain("*Entrega:* Expressa 24h (em até 24h) — R$ 60,00");
@@ -269,12 +278,15 @@ describe("mensagem do WhatsApp → painel", () => {
   });
 
   it("Personalizado: itens de tempo e fotos e o prazo pela quantidade de fotos", () => {
-    const t = msg(evento({ pacoteId: "ev-personalizado", minutosPersonalizado: 90, fotosPersonalizado: 20 }));
-    expect(t).toContain("• Personalizado: cobertura de 1h30 — R$ 67,50");
-    expect(t).toContain("• Personalizado: fotos editadas × 20 — R$ 120,00");
+    const t = msg(evento({ pacoteId: "ev-personalizado", minutosPersonalizado: 60, fotosPersonalizado: 20 }));
+    expect(t).toContain("• Personalizado: cobertura de 1h (incluída) — R$ 0,00");
+    expect(t).toContain("• Personalizado: fotos editadas × 20 — R$ 90,00");
     expect(t).toContain("*Entrega:* Prazo padrão (36–48 horas) — incluso");
-    expect(t).toContain("*Total:* R$ 187,50");
-    expect(t).toContain("*Sinal (40%):* R$ 75,00");
+    expect(t).toContain("*Total:* R$ 90,00");
+    expect(t).toContain("*Sinal (40%):* R$ 36,00");
+    const t2 = msg(evento({ pacoteId: "ev-personalizado", minutosPersonalizado: 180, fotosPersonalizado: 80 }));
+    expect(t2).toContain("• Personalizado: cobertura de 3h (1ª hora grátis) — R$ 90,00");
+    expect(t2).toContain("*Total:* R$ 330,00");
   });
 
   it("auxiliar com transporte incluso: sem linhas de entrega e deslocamento", () => {

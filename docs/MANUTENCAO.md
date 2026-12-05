@@ -21,7 +21,9 @@ por [lib/orcamento.test.ts](../lib/orcamento.test.ts).
 | Foto extra dos pacotes fechados: R$12; **todas** a R$10 a partir de 15 (ensaio) ou 50 (evento). Separada da foto do Personalizado | `Categoria.foto` + `precoFoto()` |
 | Prazo de entrega: cada pacote tem o seu (`prazo`, id `"padrao"`, sem custo) | `Pacote.prazo` + `prazoEntrega()` |
 | Expressas só no pacote que oferece (ensaio Completo 36h +40 / 24h +50; evento Padrão 24h +60; evento Completo 1–3 dias +80) | `OpcaoEntrega.pacotes` + `entregaValeNo()`; `normalizarSelecao()` volta ao padrão |
-| Personalizado: tempo × valor da hora (ensaio R$30 em blocos de 15 min, mínimo 15 min; evento R$45 em blocos de 30 min, mínimo 1h) + fotos a R$6, **todas** a R$4,50 a partir de 30 (ensaio) ou 60 (evento); mínimo 5 fotos (ensaio) / 20 (evento); sem hora extra nem foto extra | `Categoria.personalizado` + `valorCobertura()` / `precoFoto()`; `calcular()` |
+| Pacotes (v6): ensaio Sessão Rápida 10 fotos R$75 · Mini 15 R$100 · Padrão 40 R$200 · Completo 60 R$330; evento Essencial 50 R$150 · Padrão 75 R$250 · Completo 120 R$350 | `pacotes` |
+| Personalizado: o cliente escolhe as fotos; ensaio R$3,50, **todas** a R$2,50 a partir de 41; evento R$4,50, **todas** a R$3 a partir de 61; mínimo 5 fotos (ensaio) / 20 (evento) | `Categoria.personalizado.foto` + `precoFoto()` |
+| Personalizado, tempo: 1ª hora **sempre grátis**. Abaixo de 40 fotos (ensaio) / 60 (evento) a cobertura é 1h fixa; no limite o cliente pode acrescentar horas; acima dele, mínimo de 2h. Horas inteiras, cada uma além da 1ª a R$30 (ensaio) / R$45 (evento). Sem hora extra nem foto extra | `limiteFotos`, `horasGratis`, `horasMinAcima` + `horasPersonalizado()` / `valorCobertura()`; `calcular()` |
 | Prazo do Personalizado pelas fotos: até 10 → 24h · até 30 → 36–48h · até 50 → 3 dias · mais → 3–5 dias com parciais | `prazosPersonalizado` + `prazoPorFotos()` |
 | Sessão Rápida: aparece só com `ativo: true` (datas especiais de agenda coletiva) | `Pacote.ativo` + `pacoteDisponivel()` |
 | Deslocamento: até 10 km grátis · 10–20 km +R$25 · 20–30 km +R$45 · acima de 30 km a combinar (fora do total) | `deslocamentos`; `aCombinar` → linha `tipo: "aCombinar"` |
@@ -45,7 +47,7 @@ O cliente pode editar a mensagem no WhatsApp antes de enviar. Por isso a mensage
 | `v1` | versão do catálogo usada pelo cliente |
 | `em` | data em que o orçamento foi emitido |
 | `c` / `p` | categoria / pacote |
-| `he fe mp fp ax` | horas extras, fotos extras, minutos e fotos do Personalizado, diárias de auxiliar |
+| `he fe mp fp ax` | horas extras, fotos extras, minutos e fotos do Personalizado (desde a v6, `mp` é sempre hora inteira × 60), diárias de auxiliar |
 | `hp` | horas inteiras do Personalizado, só em orçamentos da v4 (lido como `hp × 60` minutos) |
 | `am=sem` | auxiliar sem alimentação e transporte (ausente = com) |
 | `ed rt fb` | só em orçamentos antigos (edição, retoque, fotos brutas); `fb` é ignorado |
@@ -130,6 +132,8 @@ pessoais**, com `Access-Control-Allow-Origin: *`:
 - Recebe **só a linha `[ref]`**: nome, telefone e local ficam no Orça Aqui.
 - A lógica fica em [lib/recalculo.ts](../lib/recalculo.ts), coberta por `lib/recalculo.test.ts`.
 - **Isto é um contrato com outro sistema:** mudou um campo, mantenha o antigo ou suba `VERSAO_API`.
+- `VERSAO_API` 2 (tabela v6): em `categorias[].personalizado`, saíram `blocoMinutos`, `minutosMin` e
+  `minutosMax`; entraram `horasGratis`, `limiteFotos`, `horasMinAcima` e `horasMax`.
 - A tabela antiga não bloqueia: vira aviso, como no painel.
 
 ## 6. Modo local (testar sem Netlify)
